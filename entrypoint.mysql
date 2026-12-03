@@ -33,7 +33,7 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 			--in-place /etc/mysql/mysql.conf.d/mysqld.cnf
 
 	# Volume initialization
-	if [[ ! -d "${MYSQL_DATA}/mysql" ]]; then
+	if [[ ! -d "${MYSQL_DATA}/mysql" ]] ; then
 		log "Initializing data volume ..."
 
 		log "Priming reserved tables ..."
