@@ -2,11 +2,13 @@
 
 set -e -o pipefail
 
+: "${EP_RUN:?}" "${MYSQL_DATA:?}"
+
 export init_file="/etc/mysql/init-file.sql"
 
 # Configure: mysql
 if [[ ! -e "${EP_RUN}" ]] ; then
-	log "Configuring $(basename "${0}") for first run ..."
+	logger_info "Configuring $(basename "${0}") for first run ..."
 
 	# Generate passwords ...
 	generate_password "mysql_root"
@@ -19,7 +21,7 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 	echo mysqlca.crt >> /etc/ca-certificates.conf
 	update-ca-certificates
 
-	log "Modifying: mysqld.cnf ..."
+	logger_info "Modifying: mysqld.cnf ..."
 	# https://dev.mysql.com/doc/refman/5.7/en/encrypted-connection-protocols-ciphers.html
 	MYSQL_TLS_CIPHERSUITES="${MYSQL_TLS_CIPHERSUITES:="TLS_AES_256_GCM_SHA384"}"
 	MYSQL_TLS_VERSION="${MYSQL_TLS_VERSION:="TLSv1.3"}"
@@ -34,9 +36,9 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 
 	# Volume initialization
 	if [[ ! -d "${MYSQL_DATA}/mysql" ]] ; then
-		log "Initializing data volume ..."
+		logger_info "Initializing data volume ..."
 
-		log "Priming reserved tables ..."
+		logger_info "Priming reserved tables ..."
 		/usr/sbin/mysqld \
 			--initialize \
 			--skip-networking
@@ -45,7 +47,7 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 		#openssl genrsa -out "${MYSQL_DATA}/private_key.pem" "${EP_RSA_KEY_SIZE}"
 		#openssl rsa -in "${MYSQL_DATA}/private_key.pem" -out "${MYSQL_DATA}/public_key.pem" -pubout
 
-		log "Generating: ${init_file} ..."
+		logger_info "Generating: ${init_file} ..."
 		cat <<- EOF > "${init_file}"
 			DELETE FROM mysql.user ;
 			CREATE USER 'root'@'%' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}' ;
@@ -64,15 +66,15 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 		fi
 
 		[[ -n "${MYSQL_ALLOW_INSECURE_ROOT}" ]] && \
-			log "Relaxing TLS: root" && \
+			logger_info "Relaxing TLS: root" && \
 			echo "ALTER USER 'root'@'%' REQUIRE NONE ;" >> "${init_file}"
 		[[ -n "${MYSQL_ALLOW_INSECURE_USER}" ]] && \
-			log "Relaxying TLS: ${MYSQL_USER}" && \
+			logger_info "Relaxying TLS: ${MYSQL_USER}" && \
 			echo "ALTER USER '${MYSQL_USER}'@'%' REQUIRE NONE ;" >> "${init_file}"
 
 		echo "FLUSH PRIVILEGES ;" >> "${init_file}"
 
-		log "Starting mysql ..."
+		logger_info "Starting mysql ..."
 		/usr/sbin/mysqld \
 			--datadir="${MYSQL_DATA}" \
 			--default-time-zone=SYSTEM \
@@ -81,16 +83,16 @@ if [[ ! -e "${EP_RUN}" ]] ; then
 			--skip-networking \
 			--user=root &
 
-		log "Waiting for initialization..."
+		logger_info "Waiting for initialization..."
 		mysqladmin --password="${MYSQL_ROOT_PASSWORD}" --silent --wait=30 ping > /dev/null
 
-		log "Stopping mysql ..."
+		logger_info "Stopping mysql ..."
 		mysqladmin --password="${MYSQL_ROOT_PASSWORD}" shutdown
 
 		rm --force "${init_file}"
 	fi
 	
-	log "Applying ownership and permissions ..."
+	logger_info "Applying ownership and permissions ..."
 	find "${MYSQL_DATA}" \( \! -user mysql -o \! -group mysql \) -exec chown mysql:mysql {} \;
 fi
 
